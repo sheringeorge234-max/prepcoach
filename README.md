@@ -7,9 +7,9 @@ An AI interview-preparation tutor for software roles, with Learn, Practice, Mock
 Needs Node.js 20 or later. There are no packages to install.
 
 1. Copy `.env.example` to `.env` (`cp .env.example .env`, or `copy .env.example .env` in Windows Command Prompt).
-2. Put your key after `OPENAI_API_KEY=` in `.env`. Create one at https://platform.openai.com/api-keys
+2. Put your key after `GEMINI_API_KEY=` in `.env`. Create one at https://aistudio.google.com/apikey (free tier, no billing needed)
 3. Run `npm run dev` and open http://localhost:3000
-4. Run `npm test` for the server tests. They do not call OpenAI.
+4. Run `npm test` for the server tests. They do not call Gemini.
 
 Without a key the app opens in demo mode with one built-in question per topic.
 
@@ -32,20 +32,20 @@ git push -u origin main
 
 1. Sign in at https://vercel.com with GitHub, choose New Project and import `prepcoach`.
 2. Keep the detected settings. `vercel.json` sets them.
-3. Add the environment variable `OPENAI_API_KEY`.
+3. Add the environment variable `GEMINI_API_KEY`.
 4. Select Deploy, then open the production URL.
 
 Every push to `main` redeploys. After changing an environment variable, redeploy for it to take effect.
 GitHub Pages cannot run `api/chat.js`, so it cannot host the AI version.
 
-The public site spends your OpenAI credit and has no login or rate limit. Use a low spending limit and remove the key after evaluation.
+The public site has no login or rate limit of its own. Keep the Google project on the free tier, so heavy use stops replies instead of creating a charge. On the free tier Google may use content to improve its products, so do not enter personal or confidential details.
 
 ## Files
 
 - `public/index.html`: interface and session progress
-- `api/chat.js`: server function that calls OpenAI
+- `api/chat.js`: server function that calls the Gemini API
 - `lib/prompt.js`: system prompt, topics and modes
 - `scripts/dev.js`: local server only
 - `test/api.test.js`: server tests
 
-Optional variable: `OPENAI_MODEL` (default `gpt-6-luna`).
+Default models: `gemini-3.5-flash-lite`, then `gemini-3.8-flash` as a fallback. Set `GEMINI_MODEL` to use one specific model.

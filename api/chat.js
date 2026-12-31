@@ -11,6 +11,9 @@ const schema = {
   additionalProperties: false,
 };
 
+// The second model is tried if the first is busy, over its free limit or unavailable.
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+
 function validate(b) {
   if (!b || typeof b !== 'object') return null;
   if (typeof b.name !== 'string' || !b.name.trim() || b.name.length > 40) return null;
@@ -32,33 +35,44 @@ module.exports = async function handler(req, res) {
   }
   const profile = validate(req.body);
   if (!profile) return res.status(400).json({ error: 'The request was not valid.' });
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) return res.status(503).json({ code: 'NO_KEY', error: 'OPENAI_API_KEY is not set on the server.' });
+  const key = (process.env.GEMINI_API_KEY || '').trim();
+  if (!key) return res.status(503).json({ code: 'NO_KEY', error: 'GEMINI_API_KEY is not set on the server.' });
+
+  // Gemini conversations begin with a user turn; long sessions may be trimmed to start on a reply.
+  const first = profile.messages.findIndex(m => m.role === 'user');
+  if (first < 0) return res.status(400).json({ error: 'The request was not valid.' });
+
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: profile.summary === true ? summaryPrompt : systemPrompt(profile) }] },
+    contents: profile.messages.slice(first).map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+    generationConfig: { maxOutputTokens: 8000, responseMimeType: 'application/json', responseJsonSchema: schema },
+  });
+  const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : MODELS;
+  const signal = AbortSignal.timeout(50000);
 
   try {
-    const upstream = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(50000),
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-6-luna',
-        instructions: profile.summary === true ? summaryPrompt : systemPrompt(profile),
-        input: profile.messages.map(({ role, content }) => ({ role, content })),
-        max_output_tokens: 4000,
-        store: false,
-        text: { format: { type: 'json_schema', name: 'tutor_reply', strict: true, schema } },
-      }),
-    });
-    const data = await upstream.json();
+    let upstream, data;
+    for (const model of models) {
+      upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+        signal,
+        body,
+      });
+      data = await upstream.json();
+      if (upstream.ok) break;
+      console.error('Gemini error', model, upstream.status, data?.error?.status, data?.error?.message);
+      if (![404, 429, 500, 503].includes(upstream.status)) break;
+    }
     if (!upstream.ok) {
-      console.error('OpenAI error', upstream.status, data?.error?.code, data?.error?.message);
-      const error = upstream.status === 401 ? 'The OpenAI API key was rejected.'
-        : upstream.status === 429 ? 'The OpenAI account has hit a rate limit or has no credit.'
-        : 'The AI service returned an error. Check the server logs.';
+      const badKey = upstream.status === 401 || /API key/i.test(data?.error?.message || '');
+      const error = badKey ? 'The Gemini API key was rejected.'
+        : upstream.status === 403 ? 'Google did not allow this key. The project may need verification in Google AI Studio.'
+        : upstream.status === 429 ? 'The free AI limit has been reached. Wait a minute and try again.'
+        : 'The AI service returned an error. Please try again.';
       return res.status(502).json({ error });
     }
-    const text = (data.output || []).filter(o => o.type === 'message')
-      .flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('');
+    const text = (data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
     return res.status(200).json(JSON.parse(text));
   } catch (err) {
     console.error('Chat failed', err.name, err.message);
