@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrepCoach: software interview tutor</title>
+<style>
+:root{--ink:#17252b;--soft:#52646b;--line:#cbd6d8;--bg:#eef2f1;--paper:#fff;--brand:#0b5d57;--good:#17633a;--mid:#805000;--bad:#a12c2c}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 20px}h1{font-size:20px;margin:0}header p{margin:0;color:#c9d6d8;font-size:14px}
+main{max-width:980px;margin:20px auto;padding:0 16px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:20px}
+#setup{max-width:520px;margin:auto}h2{font-size:18px;margin:0 0 12px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input,select,textarea,button{font:inherit;border-radius:6px}
+input,select,textarea{width:100%;padding:10px;border:1px solid #7d8f94;background:#fff;color:var(--ink)}
+button{padding:9px 14px;border:1px solid var(--brand);background:#fff;color:var(--brand);cursor:pointer;font-weight:600}
+button.primary,button[aria-pressed=true]{background:var(--brand);color:#fff}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #d08a00;outline-offset:2px}
+#app{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#log{height:52vh;min-height:280px;overflow:auto;margin:14px 0;padding:4px;border-block:1px solid var(--line)}
+.msg{margin:12px 0;padding:10px 14px;border-radius:8px;background:var(--bg);overflow-wrap:anywhere;max-width:88%}
+.msg.user{margin-left:auto;background:#d9ebe8}.msg .text{white-space:pre-wrap}
+code{background:#dce5e4;padding:1px 4px;border-radius:4px;font-size:.92em}
+pre{background:var(--ink);color:#fff;padding:10px;border-radius:6px;overflow:auto;font-size:14px}
+.verdict{font-weight:700}.correct{color:var(--good)}.partial{color:var(--mid)}.incorrect,.error{color:var(--bad)}
+#banner{background:#fff3d6;border:1px solid #d8a93a;border-radius:8px;padding:10px 14px;margin-bottom:14px}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px;margin:0 0 16px}dd{margin:0;font-weight:700}
+#status{min-height:24px;color:var(--soft);font-size:14px}aside button{width:100%;margin-top:8px}
+@media(max-width:720px){#app{grid-template-columns:minmax(0,1fr)}#log{height:46vh}}
+</style></head><body>
+<header><h1>PrepCoach</h1><p>Interview preparation for software roles</p></header>
+<main>
+<form id="setup" class="panel"><h2>Set up your session</h2>
+<label for="name">Name</label><input id="name" maxlength="40" required autocomplete="given-name">
+<label for="level">Experience</label><select id="level"><option>Student or fresh graduate<option>Career switcher<option>Junior engineer</select>
+<label for="topic">Topic</label><select id="topic"><option>Arrays and strings<option>Hash maps<option>Stacks and queues<option>Trees and graphs<option>Sorting and Big-O<option>Object-oriented programming<option>SQL<option>Basic system design<option>Behavioural (STAR)</select>
+<label for="difficulty">Difficulty</label><select id="difficulty"><option>Beginner<option>Intermediate<option>Advanced</select>
+<p><button class="primary">Start session</button></p></form>
+<div id="banner" hidden></div>
+<div id="app" hidden><section class="panel" aria-label="Tutor chat">
+<div class="row" id="modes"><button data-mode="learn">Learn</button><button data-mode="practice">Practice</button><button data-mode="interview">Mock interview</button><button data-mode="doubt">Ask a doubt</button></div>
+<div id="log" role="log" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
+<div id="status" role="status"></div>
+<form id="composer"><label for="text">Your message</label><textarea id="text" rows="3" maxlength="4000"></textarea>
+<div class="row" style="margin-top:8px"><button class="primary" id="send">Send</button><button type="button" id="hint">Hint</button></div></form>
+</section><aside class="panel"><h2>Progress</h2><dl><dt>Attempted</dt><dd id="att">0</dd><dt>Correct</dt><dd id="cor">0</dd><dt>Accuracy</dt><dd id="acc">0%</dd></dl>
+<button id="finish">Finish and summary</button><button id="reset">New session</button></aside></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const DEMO={
+'Arrays and strings':['How do you find two numbers in a sorted array that add up to a target?','Use two pointers from both ends. Move the left pointer up if the sum is too small, or the right pointer down if it is too large. O(n) time, O(1) space.'],
+'Hash maps':['How would you find the first non-repeating character in a string?','Count characters in a hash map, then scan the string again for the first count of 1. O(n) time.'],
+'Stacks and queues':['How do you check whether brackets are balanced?','Push opening brackets on a stack. Each closing bracket must match the popped item, and the stack must be empty at the end. O(n) time.'],
+'Trees and graphs':['When would you choose BFS over DFS?','Use BFS for the shortest path in an unweighted graph or level-order traversal. It uses a queue and O(V+E) time.'],
+'Sorting and Big-O':['What are the average and worst-case times of quicksort?','Average O(n log n), worst O(n squared) with consistently poor pivots. Random pivots make the worst case unlikely.'],
+'Object-oriented programming':['When is composition better than inheritance?','When behaviour should be combined or swapped without a true "is-a" relationship. It lowers coupling to a parent class.'],
+'SQL':['What is the difference between WHERE and HAVING?','WHERE filters rows before grouping. HAVING filters groups after GROUP BY and can use aggregates such as COUNT(*).'],
+'Basic system design':['How would you design a URL shortener at a high level?','An API creates a unique short code and stores code-to-URL in a database. Reads look up the code and redirect, with a cache for popular links.'],
+'Behavioural (STAR)':['Tell me about a time you handled a difficult bug.','Give the Situation, your Task, the specific Actions you took, and a measurable Result, plus what you learned.']};
+let s,busy=false;
+const STARTERS={learn:'Teach me the most important concept in this topic.',practice:'Ask me a practice question.',interview:'Please begin the mock interview.'};
+function setBusy(b,note=''){busy=b;$('status').textContent=note;document.querySelectorAll('#app button').forEach(x=>x.disabled=b);if(!b&&s)$('hint').disabled=s.demo||s.mode==='doubt'}
+function add(role,content,verdict){const d=document.createElement('div');d.className='msg '+role;
+ if(verdict&&verdict!=='none'){const v=document.createElement('div');v.className='verdict '+verdict;v.textContent={correct:'Correct',partial:'Partly correct',incorrect:'Incorrect'}[verdict];d.append(v)}
+ content.split(/```/).forEach((part,i)=>{if(!part.trim())return;const e=document.createElement(i%2?'pre':'div');if(i%2)e.textContent=part.replace(/^[\w+#-]*\n/,'').trimEnd();else{e.className='text';part.trim().split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).forEach(t=>{if(/^`[^`]+`$/.test(t)){const c=document.createElement('code');c.textContent=t.slice(1,-1);e.append(c)}else if(/^\*\*[^*]+\*\*$/.test(t)){const b=document.createElement('strong');b.textContent=t.slice(2,-2);e.append(b)}else e.append(t.replace(/^#{1,4} /gm,''))})}d.append(e)});
+ $('log').append(d);$('log').scrollTop=$('log').scrollHeight;return d}
+function score(verdict,skill){if(!['correct','partial','incorrect'].includes(verdict))return;s.results.push({verdict,skill:skill||s.p.topic});stats()}
+function stats(){const n=s.results.length,c=s.results.filter(r=>r.verdict==='correct').length;$('att').textContent=n;$('cor').textContent=c;$('acc').textContent=(n?Math.round(c/n*100):0)+'%'}
+async function api(messages,summary=false){const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...s.p,mode:s.mode,interviewCount:s.count,messages,summary})});
+ let d;try{d=await r.json()}catch{d={code:'NO_KEY',error:'The AI server function was not found.'}}if(!r.ok){const e=new Error(d.error||'Request failed.');e.code=d.code;throw e}return d}
+async function ask(text,show=true){if(busy)return false;const me=s;if(show)add('user',text);
+ me.history.push({role:'user',content:text});setBusy(true,'PrepCoach is thinking...');let done=false;
+ try{const d=await api(me.history.slice(-24));me.history.push({role:'assistant',content:d.reply.slice(0,6000)});add('assistant',d.reply,d.verdict);score(d.verdict,d.skill);
+  if(me.mode==='interview'&&d.verdict!=='none'&&me.count<5)done=++me.count===5;setBusy(false);
+ }catch(e){me.history.pop();setBusy(false);if(e.code==='NO_KEY'){demo(e.message)}else{add('assistant',e.message).classList.add('error');if(show)$('text').value=text}return false}
+ if(done)await finish();return true}
+function demo(why){s.demo=true;$('banner').hidden=false;$('banner').textContent='Demo mode: '+why+' You are seeing one built-in question per topic, marked by you, not by AI.';$('log').replaceChildren();$('composer').hidden=true;$('modes').hidden=true;
+ const [q,a]=DEMO[s.p.topic],d=add('assistant',q),b=document.createElement('button');b.textContent='Show model answer';d.append(b);
+ b.onclick=()=>{b.remove();const m=add('assistant',a+'\n\nHow did your answer compare?'),r=document.createElement('div');r.className='row';[['correct','I got it'],['partial','Partly'],['incorrect','I missed it']].forEach(([v,l])=>{const x=document.createElement('button');x.textContent=l;x.onclick=()=>{score(v,s.p.topic);r.remove();add('assistant','Recorded. Choose New session to try another topic.')};r.append(x)});m.append(r)}}
+function mode(m){s.mode=m;s.count=0;s.history=[];document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));$('log').replaceChildren();setBusy(false);
+ if(m==='doubt')add('assistant','What would you like explained about '+s.p.topic+'?');else ask(STARTERS[m],false)}
+async function finish(){if(busy)return;const n=s.results.length,c=s.results.filter(r=>r.verdict==='correct').length;
+ const head=`**Today's performance**\nQuestions attempted: ${n}\nCorrect: ${c}\n\n`,data={topic:s.p.topic,difficulty:s.p.difficulty,results:s.results.slice(-60)};
+ const local=()=>{const u=k=>[...new Set(s.results.filter(r=>(r.verdict==='correct')===k).map(r=>r.skill))].join(', ')||'None recorded yet';return `Strong areas: ${u(true)}\nNeeds practice: ${u(false)}`};
+ if(s.demo||!n)return add('assistant',head+local());
+ setBusy(true,'Preparing your summary...');try{const d=await api([{role:'user',content:JSON.stringify(data)}],true);add('assistant',head+d.reply)}catch(e){add('assistant',head+local())}setBusy(false)}
+$('setup').onsubmit=e=>{e.preventDefault();const name=$('name').value.trim();if(!name){$('name').value='';$('name').reportValidity();return}
+ s={p:{name,level:$('level').value,topic:$('topic').value,difficulty:$('difficulty').value},results:[],history:[],count:0,demo:false};$('setup').hidden=true;$('app').hidden=false;$('composer').hidden=$('modes').hidden=false;stats();mode('learn')};
+$('modes').onclick=e=>{if(e.target.dataset.mode&&!busy)mode(e.target.dataset.mode)};
+$('composer').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim();if(!t||busy)return;$('text').value='';ask(t)};
+$('text').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))$('composer').requestSubmit()};
+$('hint').onclick=()=>ask('Please give me a hint, not the answer.');$('finish').onclick=finish;
+$('reset').onclick=()=>{s=null;$('app').hidden=true;$('banner').hidden=true;$('setup').hidden=false};
+</script></body></html>

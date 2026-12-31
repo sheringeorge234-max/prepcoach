@@ -1,0 +1,11 @@
+{
+  "name": "prepcoach",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI interview-preparation tutor for software roles",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "test": "node --test test/api.test.js"
+  },
+  "engines": { "node": ">=20" }
+}
